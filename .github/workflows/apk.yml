@@ -11,7 +11,7 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - name: Oyun fayllari
         run: |
-          mkdir www && cp index.html *.glb www/
+          mkdir www && cp index.html *.glb www/ && cp -r sounds www/ && cp baku.html www/ && cp -r baku www/
           CDN=https://cdn.jsdelivr.net/npm/three@0.128.0
           for f in build/three.min.js examples/js/loaders/GLTFLoader.js examples/js/loaders/DRACOLoader.js \
             examples/js/loaders/RGBELoader.js examples/js/utils/SkeletonUtils.js \
@@ -19,7 +19,7 @@ jobs:
             examples/js/libs/draco/gltf/draco_wasm_wrapper.js; do
             curl -fsSL --create-dirs -o www/lib/$f $CDN/$f
           done
-          sed -i "s#$CDN/#lib/#g; s#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#lib/build/three.min.js#g" www/index.html
+          sed -i "s#$CDN/#lib/#g; s#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#lib/build/three.min.js#g" www/index.html www/baku.html
       - name: Oflayn xerite
         run: |
           pip install osmium
@@ -35,6 +35,16 @@ jobs:
           fi
           python3 tools/tiles.py az.osm.pbf www/osm
           du -sh www/osm
+      - name: Baki xeritesi
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download baku -R "$GITHUB_REPOSITORY" -D rel
+          for f in baku buildings; do
+            cat rel/${f}*part* | gunzip > $f.glb
+            npx -y @gltf-transform/cli@4.1.1 optimize $f.glb www/baku/$f.glb --compress draco --texture-compress webp --texture-size 512 --instance false --simplify-error 0.001
+          done
+          du -sh www/baku
       - name: APK yig
         run: |
           npm init -y
