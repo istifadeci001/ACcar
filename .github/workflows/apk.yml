@@ -1,0 +1,37 @@
+name: APK
+on: [push, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          shopt -s nullglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then exit 0; fi
+          for z in "${zips[@]}"; do unzip -o "$z" -x '.github/*' || [ $? -eq 11 ]; rm "$z"; done
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -A
+          git commit -m "Zip acildi"
+          git push
+  build:
+    needs: unzip
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - run: |
+          export HOME=/root
+          mkdir -p build
+          godot --headless --import
+          godot --headless --export-debug Android build/ACcar.apk
+          test -s build/ACcar.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ACcar-apk
+          path: build/ACcar.apk
