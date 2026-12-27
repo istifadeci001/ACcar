@@ -39,12 +39,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download baku -R "$GITHUB_REPOSITORY" -D rel
-          for f in baku buildings; do
-            cat rel/${f}*part* | gunzip > $f.glb
-            npx -y @gltf-transform/cli@4.1.1 optimize $f.glb www/baku/$f.glb --compress draco --texture-compress webp --texture-size 512 --instance false --simplify-error 0.001
-          done
-          du -sh www/baku
+          if gh release download baku -R "$GITHUB_REPOSITORY" -D rel; then
+            for f in baku buildings; do
+              cat rel/${f}*part* | gunzip > $f.glb
+              npx -y @gltf-transform/cli@4.1.1 optimize $f.glb www/baku/$f.glb --compress draco --texture-compress webp --texture-size 512 --instance false --simplify-error 0.001
+            done
+            du -sh www/baku
+          else
+            echo "::warning::baku release tapilmadi, APK Baki 3D modelleri olmadan yigilir"
+            sed -i "s#location.href='baku.html';return;##" www/index.html
+          fi
       - name: APK yig
         run: |
           npm init -y
