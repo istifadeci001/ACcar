@@ -4,8 +4,18 @@ var car := CharacterBody3D.new()
 var cam := Camera3D.new()
 var speed := 0.0
 var touches := {}
+var loaded := false
+var info := Label.new()
 
 func _ready():
+	var first := CanvasLayer.new()
+	add_child(first)
+	info.position = Vector2(40, 80)
+	info.add_theme_font_size_override("font_size", 36)
+	info.text = "Yüklənir..."
+	first.add_child(info)
+	await get_tree().process_frame
+	await get_tree().process_frame
 	var sky := Sky.new()
 	sky.sky_material = ProceduralSkyMaterial.new()
 	var env := Environment.new()
@@ -23,7 +33,13 @@ func _ready():
 	sun.directional_shadow_max_distance = 120
 	add_child(sun)
 	for t in ["X0_Y0", "X1_Y0", "X2_Y0", "X0_Y1", "X1_Y1", "X2_Y1"]:
-		var tile = load("res://assets/Tile_%s.glb" % t).instantiate()
+		info.text = "Yüklənir: " + t
+		await get_tree().process_frame
+		var res = load("res://assets/Tile_%s.glb" % t)
+		if res == null:
+			info.text = "Xəritə faylı tapılmadı: " + t
+			return
+		var tile = res.instantiate()
 		add_child(tile)
 		for m in tile.find_children("*", "MeshInstance3D", true, false):
 			var n := String(m.name)
@@ -51,6 +67,8 @@ func _ready():
 	help.text = "Sol: < >     Sağ: Tormoz | Qaz"
 	help.position = Vector2(20, 20)
 	ui.add_child(help)
+	info.text = ""
+	loaded = true
 
 func part(size: Vector3, pos: Vector3, color: Color):
 	var mi := MeshInstance3D.new()
@@ -75,6 +93,8 @@ func _input(e):
 		touches[e.index] = e.position
 
 func _physics_process(dt):
+	if not loaded:
+		return
 	var gas := Input.is_action_pressed("ui_up")
 	var brake := Input.is_action_pressed("ui_down")
 	var steer := Input.get_axis("ui_right", "ui_left")
