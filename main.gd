@@ -5,6 +5,8 @@ var cam := Camera3D.new()
 var speed := 0.0
 var touches := {}
 var loaded := false
+var roads: Array = []
+var pads := {}
 var info := Label.new()
 
 func _ready():
@@ -50,38 +52,167 @@ func _ready():
 	col.shape.radius = 0.9
 	col.position.y = 0.9
 	car.add_child(col)
-	part(Vector3(1.9, 0.6, 4.4), Vector3(0, 0.7, 0), Color(0.03, 0.03, 0.04))
-	part(Vector3(1.7, 0.55, 2.2), Vector3(0, 1.25, 0.2), Color(0.1, 0.14, 0.18))
-	for x in [-0.95, 0.95]:
-		for z in [-1.4, 1.4]:
-			part(Vector3(0.3, 0.7, 0.7), Vector3(x, 0.38, z), Color(0.02, 0.02, 0.02))
+	build_car()
 	car.position = SPAWN
 	car.floor_snap_length = 1.0
 	add_child(car)
 	cam.far = 1500
 	add_child(cam)
 	cam.position = SPAWN + Vector3(0, 4, 9)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	roads = JSON.parse_string(FileAccess.get_file_as_string("res://assets/roads.json"))
+	build_houses()
+	build_ui()
+	info.text = ""
+	go_to(Vector2(SPAWN.x, SPAWN.z))
+	loaded = true
+	var extra = load("res://extras.gd").new()
+	extra.game = self
+	add_child(extra)
+
+func fit(path: String, length: float, wheel := false) -> Node3D:
+	var holder := Node3D.new()
+	var m: Node3D = load(path).instantiate()
+	holder.add_child(m)
+	var box := bounds(holder)
+	if not wheel and box.size.x > box.size.z:
+		m.rotation.y = PI / 2
+		box = bounds(holder)
+	m.scale *= length / (max(box.size.x, box.size.y, box.size.z) if wheel else box.size.z)
+	m.position -= bounds(holder).get_center()
+	return holder
+
+func bounds(root: Node3D) -> AABB:
+	var out := AABB()
+	var first := true
+	for mi in root.find_children("*", "MeshInstance3D", true, false):
+		var t: Transform3D = mi.transform
+		var p = mi.get_parent()
+		while p != root:
+			t = p.transform * t
+			p = p.get_parent()
+		var box: AABB = t * mi.get_aabb()
+		out = box if first else out.merge(box)
+		first = false
+	return out
+
+func build_car(body_path := "res://assets/car.glb", wheel_path := "res://assets/wheel.glb"):
+	if car.has_node("shell"):
+		var old := car.get_node("shell")
+		car.remove_child(old)
+		old.queue_free()
+	var shell := Node3D.new()
+	shell.name = "shell"
+	shell.rotation.y = PI
+	car.add_child(shell)
+	var body := fit(body_path, 4.55)
+	body.position.y = bounds(body).size.y / 2 + 0.2
+	shell.add_child(body)
+	for x in [0.85, -0.85]:
+		for z in [1.375, -1.375]:
+			var w := fit(wheel_path, 0.7, true)
+			var d := bounds(w).size
+			var side := Node3D.new()
+			side.add_child(w)
+			if d.z < d.x and d.z < d.y: w.rotation.y = PI / 2
+			elif d.y < d.x: w.rotation.z = PI / 2
+			side.position = Vector3(x, 0.35, z)
+			if x < 0: side.rotation.y = PI
+			shell.add_child(side)
+
+func ground(x: float, z: float) -> float:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, 300, z), Vector3(x, -100, z))
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.position.y if hit else 40.0
+
+func go_to(target: Vector2):
+	var best := target
+	var dist := INF
+	var dir := Vector2(0, -1)
+	for r in roads:
+		for i in range(1, r.size()):
+			var a := Vector2(r[i - 1][0], r[i - 1][1])
+			var b := Vector2(r[i][0], r[i][1])
+			var p := Geometry2D.get_closest_point_to_segment(target, a, b)
+			if p.distance_squared_to(target) < dist:
+				dist = p.distance_squared_to(target)
+				best = p
+				dir = (b - a).normalized()
+	car.position = Vector3(best.x, ground(best.x, best.y) + 1.0, best.y)
+	car.rotation.y = atan2(-dir.x, -dir.y)
+	car.velocity = Vector3.ZERO
+	cam.position = car.position + car.basis.z * 9.0 + Vector3(0, 4, 0)
+
+func build_houses():
+	var used := {}
+	for r in roads:
+		for i in range(1, r.size()):
+			var a := Vector2(r[i - 1][0], r[i - 1][1])
+			var b := Vector2(r[i][0], r[i][1])
+			for k in int(a.distance_to(b) / 4.0) + 2:
+				var q := a.move_toward(b, k * 4.0)
+				used[Vector2i(floori(q.x / 8), floori(q.y / 8))] = true
+	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.82, 0.74, 0.6))
+	img.fill_rect(Rect2i(16, 14, 32, 36), Color.WHITE)
+	img.fill_rect(Rect2i(19, 17, 26, 30), Color(0.2, 0.3, 0.4))
+	var wall := StandardMaterial3D.new()
+	wall.albedo_texture = ImageTexture.create_from_image(img)
+	wall.uv1_triplanar = true
+	wall.uv1_world_triplanar = true
+	wall.uv1_scale = Vector3.ONE / 3.0
+	var box := BoxMesh.new()
+	box.size = Vector3(8, 6, 8)
+	box.material = wall
+	var roof := PrismMesh.new()
+	roof.size = Vector3(8.8, 2.4, 8.8)
+	var red := StandardMaterial3D.new()
+	red.albedo_color = Color(0.55, 0.22, 0.15)
+	roof.material = red
+	for r in roads:
+		for i in range(1, r.size()):
+			var a := Vector2(r[i - 1][0], r[i - 1][1])
+			var b := Vector2(r[i][0], r[i][1])
+			var d := (b - a).normalized()
+			for k in range(1, int(a.distance_to(b) / 16.0)):
+				for off in [-13.0, 13.0]:
+					var p: Vector2 = a + d * k * 16.0 + d.orthogonal() * off
+					var cell := Vector2i(floori(p.x / 8), floori(p.y / 8))
+					if used.has(cell): continue
+					used[cell] = true
+					var y := ground(p.x, p.y)
+					for part in [[box, 3.0], [roof, 7.2]]:
+						var mi := MeshInstance3D.new()
+						mi.mesh = part[0]
+						mi.position = Vector3(p.x, y + part[1], p.y)
+						mi.rotation.y = atan2(d.x, d.y)
+						mi.visibility_range_end = 250.0
+						add_child(mi)
+
+func button(parent: Node, text: String, pos: Vector2, size: Vector2) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.position = pos
+	b.size = size
+	b.add_theme_font_size_override("font_size", 30)
+	parent.add_child(b)
+	return b
+
+func build_ui():
 	var ui := CanvasLayer.new()
 	add_child(ui)
-	var help := Label.new()
-	help.text = "Sol: < >     Sağ: Tormoz | Qaz"
-	help.position = Vector2(20, 20)
-	ui.add_child(help)
-	info.text = ""
-	loaded = true
-
-func part(size: Vector3, pos: Vector3, color: Color):
-	var mi := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.size = size
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.metallic = 0.5
-	mat.roughness = 0.25
-	box.material = mat
-	mi.mesh = box
-	mi.position = pos
-	car.add_child(mi)
+	var s := get_viewport().get_visible_rect().size
+	for z in [["<", 0.02, 0.72], [">", 0.19, 0.72], ["TORMOZ", 0.64, 0.72], ["QAZ", 0.82, 0.72], ["DRIFT", 0.82, 0.47]]:
+		var pad := button(ui, z[0], Vector2(z[1], z[2]) * s, Vector2(0.16, 0.23) * s)
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pads[z[0]] = pad
+	var map = load("res://map.gd").new()
+	map.size = s
+	map.visible = false
+	map.game = self
+	ui.add_child(map)
+	button(ui, "XƏRİTƏ", Vector2(s.x - 220, 20), Vector2(200, 80)).pressed.connect(map.open)
 
 func _input(e):
 	if e is InputEventScreenTouch:
@@ -98,24 +229,30 @@ func _physics_process(dt):
 	var gas := Input.is_action_pressed("ui_up")
 	var brake := Input.is_action_pressed("ui_down")
 	var steer := Input.get_axis("ui_right", "ui_left")
-	var w := get_viewport().get_visible_rect().size.x
+	var drift := Input.is_action_pressed("ui_accept")
 	for p in touches.values():
-		if p.x < w * 0.2: steer = 1.0
-		elif p.x < w * 0.45: steer = -1.0
-		elif p.x > w * 0.75: gas = true
-		elif p.x > w * 0.55: brake = true
-	if gas: speed = move_toward(speed, 30.0, 8.0 * dt)
-	elif brake: speed = move_toward(speed, -6.0, 18.0 * dt)
+		for n in pads:
+			if pads[n].get_global_rect().has_point(p):
+				if n == "<": steer = 1.0
+				elif n == ">": steer = -1.0
+				elif n == "QAZ": gas = true
+				elif n == "TORMOZ": brake = true
+				else: drift = true
+	var forward := -car.basis.z
+	var flat := Vector3(car.velocity.x, 0, car.velocity.z)
+	speed = flat.dot(forward)
+	var side := flat - forward * speed
+	if gas: speed = move_toward(speed, 38.0, 10.0 * dt)
+	elif brake: speed = move_toward(speed, -8.0, 20.0 * dt)
 	else: speed = move_toward(speed, 0.0, 3.0 * dt)
-	car.rotate_y(steer * clamp(speed / 12.0, -1.0, 1.0) * 1.3 * dt)
-	var forward := -car.global_transform.basis.z
-	car.velocity.x = forward.x * speed
-	car.velocity.z = forward.z * speed
+	side *= exp(-(1.2 if drift else 9.0) * dt)
+	car.rotate_y(steer * clamp(speed / 10.0, -1.0, 1.0) * (2.4 if drift else 1.4) * dt)
+	var move := -car.basis.z * speed + side
+	car.velocity.x = move.x
+	car.velocity.z = move.z
 	car.velocity.y = -1.0 if car.is_on_floor() else car.velocity.y - 20.0 * dt
 	car.move_and_slide()
-	if car.position.y < -50:
-		car.position = SPAWN
-		speed = 0.0
-	var want := car.position - forward * 9.0 + Vector3(0, 4, 0)
-	cam.position = cam.position.lerp(want, min(1.0, 6.0 * dt))
+	if car.position.y < -50: go_to(Vector2(SPAWN.x, SPAWN.z))
+	var want := car.position + car.basis.z * 9.0 + Vector3(0, 4, 0)
+	cam.position = cam.position.lerp(want, min(1.0, 5.0 * dt))
 	cam.look_at(car.position + Vector3(0, 1.2, 0))
