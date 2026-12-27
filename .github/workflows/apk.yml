@@ -1,37 +1,37 @@
 name: APK
 on: [push, workflow_dispatch]
-permissions:
-  contents: write
 jobs:
-  unzip:
+  apk:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          shopt -s nullglob
-          zips=(*.zip)
-          if [ ${#zips[@]} -eq 0 ]; then exit 0; fi
-          for z in "${zips[@]}"; do unzip -o "$z" -x '.github/*' || [ $? -eq 11 ]; rm "$z"; done
-          git config user.name github-actions
-          git config user.email github-actions@github.com
-          git add -A
-          git commit -m "Zip acildi"
-          git push
-  build:
-    needs: unzip
-    runs-on: ubuntu-latest
-    container: barichello/godot-ci:4.3
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref_name }}
-      - run: |
-          export HOME=/root
-          mkdir -p build
-          godot --headless --import
-          godot --headless --export-debug Android build/ACcar.apk
-          test -s build/ACcar.apk
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Oyun fayllari
+        run: |
+          mkdir www && cp index.html *.glb www/
+          CDN=https://cdn.jsdelivr.net/npm/three@0.128.0
+          for f in build/three.min.js examples/js/loaders/GLTFLoader.js examples/js/loaders/DRACOLoader.js \
+            examples/js/loaders/RGBELoader.js examples/js/utils/SkeletonUtils.js \
+            examples/js/libs/draco/gltf/draco_decoder.js examples/js/libs/draco/gltf/draco_decoder.wasm \
+            examples/js/libs/draco/gltf/draco_wasm_wrapper.js; do
+            curl -fsSL --create-dirs -o www/lib/$f $CDN/$f
+          done
+          sed -i "s#$CDN/#lib/#g; s#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#lib/build/three.min.js#g" www/index.html
+      - name: APK yig
+        run: |
+          npm init -y
+          npm install @capacitor/core@7 @capacitor/cli@7 @capacitor/android@7
+          npx cap init AcCar az.accar.game --web-dir www
+          npx cap add android
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#</manifest>#<uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/><uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/></manifest>#' $M
+          sed -i 's#<activity#<activity android:screenOrientation="sensorLandscape"#' $M
+          npx cap sync android
+          cd android && ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: ACcar-apk
-          path: build/ACcar.apk
+          name: AcCar-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
