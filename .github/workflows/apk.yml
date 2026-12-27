@@ -20,6 +20,12 @@ jobs:
             curl -fsSL --create-dirs -o www/lib/$f $CDN/$f
           done
           sed -i "s#$CDN/#lib/#g; s#https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js#lib/build/three.min.js#g" www/index.html
+      - name: Oflayn xerite
+        run: |
+          pip install osmium
+          curl -fL --retry 3 -o az.osm.pbf https://download.geofabrik.de/asia/azerbaijan-latest.osm.pbf
+          python3 tools/tiles.py az.osm.pbf www/osm
+          du -sh www/osm
       - name: APK yig
         run: |
           npm init -y
