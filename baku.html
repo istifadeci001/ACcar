@@ -1,0 +1,69 @@
+<!doctype html><html lang="az"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Bakı mərkəzi yollar</title><style>html,body{margin:0;overflow:hidden;background:#9cc4e8;font:14px system-ui;touch-action:none;user-select:none}button{position:fixed;width:80px;height:80px;border:0;border-radius:16px;background:#000a;color:#fff;font-size:24px}#n{position:fixed;left:50%;top:8px;transform:translateX(-50%);background:#000a;color:#fff;padding:6px 10px;border-radius:8px;white-space:nowrap}</style>
+<div id="n">Yüklənir…</div>
+<button data-k="a" style="left:12px;bottom:16px">◀</button><button data-k="d" style="left:104px;bottom:16px">▶</button>
+<button data-k="w" style="right:12px;bottom:16px;height:120px">Qaz</button><button data-k="s" style="right:104px;bottom:16px">Əyləc</button>
+<button id="back" style="left:8px;top:8px;width:70px;height:40px;font-size:14px">Geri</button>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script><script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script><script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/DRACOLoader.js"></script><script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<script>const DR='https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/libs/draco/gltf/';</script>
+<script>
+const T=THREE,G=new T.WebGLRenderer({antialias:false}),S=new T.Scene(),C=new T.PerspectiveCamera(65,1,.5,900);
+G.setPixelRatio(Math.min(devicePixelRatio,1.25));G.outputEncoding=T.sRGBEncoding;document.body.prepend(G.domElement);
+const size=()=>{G.setSize(innerWidth,innerHeight);C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix()};onresize=size;size();
+S.background=new T.Color(0x9cc4e8);S.fog=new T.Fog(0x9cc4e8,300,850);S.add(new T.HemisphereLight(0xffffff,0x555555,1.1));
+const K={};for(const b of document.querySelectorAll('[data-k]')){b.onpointerdown=e=>{e.preventDefault();K[b.dataset.k]=1};b.onpointerup=b.onpointerleave=b.onpointercancel=()=>K[b.dataset.k]=0}
+back.onclick=()=>location.href='index.html';
+const L=new T.GLTFLoader(),dr=new T.DRACOLoader();dr.setDecoderPath(DR);L.setDRACOLoader(dr);
+const load=u=>new Promise((ok,no)=>L.load(u,g=>ok(g.scene),undefined,()=>no(new Error(u))));
+const zup=o=>{const g=new T.Group();g.rotation.x=-Math.PI/2;g.add(o);g.updateMatrixWorld(true);return g};
+const cells=new Map(),ray=new T.Ray(),hit=new T.Vector3(),N=new T.Vector3();
+function index(root){root.traverse(o=>{if(!o.isMesh)return;const p=o.geometry.attributes.position,ix=o.geometry.index;for(let i=0;i<ix.count;i+=3){const t=new T.Triangle(...[0,1,2].map(k=>new T.Vector3().fromBufferAttribute(p,ix.getX(i+k)).applyMatrix4(o.matrixWorld)));const x=[t.a.x,t.b.x,t.c.x],z=[t.a.z,t.b.z,t.c.z];for(let a=Math.floor(Math.min(...x)/12);a<=Math.floor(Math.max(...x)/12);a++)for(let b=Math.floor(Math.min(...z)/12);b<=Math.floor(Math.max(...z)/12);b++){const k=a+','+b;(cells.get(k)||cells.set(k,[]).get(k)).push(t)}}})}
+function cast(from,dir,max,ok){ray.set(from,dir);let best=null,bd=max;for(const t of cells.get(Math.floor(from.x/12)+','+Math.floor(from.z/12))||[])if(ray.intersectTriangle(t.a,t.b,t.c,false,hit)){const d=hit.distanceTo(from);if(d<bd&&ok(t.getNormal(N))){bd=d;best={d,y:hit.y}}}return best}
+const car=new T.Group(),down=new T.Vector3(0,-1,0),up=new T.Vector3();let h=0,v=0,ready=false;S.add(car);
+(async()=>{try{
+ const route=await(await fetch('baku/route.json')).json(),P=a=>new T.Vector3(a[0],a[2],-a[1]);
+ index(zup(await load('baku/collision.glb')));
+ car.position.copy(P(route.spawn));const next=P(route.checkpoints[1]);h=Math.atan2(next.x-car.position.x,next.z-car.position.z);
+ const mdl=await load('ferrari.glb');mdl.rotation.y=Math.PI;const w=new T.Group();w.add(mdl);const d=new T.Box3().setFromObject(w).getSize(new T.Vector3());w.scale.setScalar(4.5/Math.max(d.x,d.z));w.position.y=-new T.Box3().setFromObject(w).min.y;car.add(w);m=h;
+ route.checkpoints.forEach(a=>{const o=new T.Mesh(new T.CylinderGeometry(3,3,30,16,1,true),new T.MeshBasicMaterial({color:0xff3030,transparent:true,opacity:.35,side:2,depthWrite:false}));o.position.copy(P(a));o.position.y+=15;S.add(o);CP.push(o)});beacon();populate(car.position.clone(),h);ready=true;
+ for(const f of['baku','buildings']){n.textContent='Şəhər yüklənir…';S.add(zup(await load(`baku/${f}.glb`)))}
+ n.textContent='Bakı mərkəzi yollar';
+}catch(e){n.textContent='Fayl açılmadı: '+e.message}})();
+const ui=(t,css,tag='button')=>{const e=document.createElement(tag);e.textContent=t;e.style.cssText='position:fixed;'+css;document.body.append(e);return e};
+let drift=0,m=0,stars=0,cool=0,away=0,held=0,cp=1,lap=0,t0=0;
+const db=ui('Drift','left:196px;bottom:16px');db.onpointerdown=e=>{e.preventDefault();drift=1};db.onpointerup=db.onpointerleave=db.onpointercancel=()=>drift=0;
+const info=ui('','right:8px;top:48px;color:#fff;background:#000a;padding:6px;border-radius:8px','div');
+const traffic=[],peds=[],cops=[],trail=[],CP=[];const mat=c=>new T.MeshLambertMaterial({color:c}),bx=(w,h,d,c,y)=>{const o=new T.Mesh(new T.BoxGeometry(w,h,d),mat(c));o.position.y=y;return o};
+function vehicle(c,police){const g=new T.Group();g.add(bx(1.9,.7,4.4,c,.65),bx(1.7,.55,2.2,0x223040,1.25));for(const x of[-.9,.9])for(const z of[-1.4,1.4]){const w=bx(.3,.65,.65,0x111111,.33);w.position.set(x,.33,z);g.add(w)}if(police)g.add(Object.assign(bx(.5,.2,.3,0xff2020,1.65),{name:'bar'}));S.add(g);return g}
+function ground(p){up.copy(p).y+=2;const g=cast(up,down,8,n=>Math.abs(n.y)>=.5);if(g)p.y=g.y;return g}
+const wall=(p,a,len)=>{up.copy(p).y+=.7;return cast(up,new T.Vector3(Math.sin(a),0,Math.cos(a)),len,n=>Math.abs(n.y)<.5)};
+function drive(o,a,s,dt){for(const turn of[.5,-.5])if(wall(o.g.position,a+turn,9))a-=turn*dt*4;if(wall(o.g.position,a,4))a+=Math.PI*.6;o.g.position.x+=Math.sin(a)*s*dt;o.g.position.z+=Math.cos(a)*s*dt;ground(o.g.position);o.g.rotation.y=a;return a}
+function populate(spawn,h0){const at=(d,side)=>{const p=new T.Vector3(spawn.x+Math.sin(h0)*d+Math.cos(h0)*side,spawn.y,spawn.z+Math.cos(h0)*d-Math.sin(h0)*side);ground(p);return p};
+ [0x2e6da4,0xf2f2f2,0xd7262b,0xf1c40f,0x27ae60,0x555555].forEach((c,i)=>{const g=vehicle(c);g.position.copy(at(25+i*30,i%2?3:-3));traffic.push({g,a:h0})});
+ new T.GLTFLoader().setDRACOLoader(dr).load('woman.glb',gl=>{for(let i=0;i<10;i++){const g=new T.Group(),o=T.SkeletonUtils.clone(gl.scene);const b=new T.Box3().setFromObject(o);o.scale.multiplyScalar(1.7/(b.max.y-b.min.y||1.7));g.add(o);g.position.copy(at(12+i*14,i%2?6:-6));S.add(g);peds.push({g,a:h0+(i%2?0:Math.PI),down:0})}})}
+function beacon(){CP.forEach((c,i)=>c.visible=i===cp)}
+function police(dt){const p=car.position;if(!trail.length||trail[trail.length-1].distanceTo(p)>5){trail.push(p.clone());if(trail.length>80)trail.shift()}
+ while(cops.length<Math.min(stars,3)){const g=vehicle(0x111a33,true);g.position.copy(trail[0]);cops.push({g,i:0})}
+ let near=1e9;for(const c of cops){const o=c.g.position,d=o.distanceTo(p);near=Math.min(near,d);let t=p;if(d>20){let best=0,bd=1e9;trail.forEach((q,i)=>{const e=o.distanceTo(q);if(e<bd){bd=e;best=i}});t=trail[Math.min(trail.length-1,best+2)]}
+  if(d>4)drive(c,Math.atan2(t.x-o.x,t.z-o.z),14+stars*3,dt);c.g.getObjectByName('bar').material.color.set(Math.sin(performance.now()/100)>0?0xff2020:0x2050ff)}
+ away=stars&&near>150?away+dt:0;held=stars&&near<6&&Math.abs(v)<2?held+dt:0;
+ if(away>6||held>3){if(held>3){v=0;n.textContent='Tutuldunuz!'}else n.textContent='Polisdən qaçdınız';stars=held>3?0:stars-1;away=held=0;while(cops.length>stars)S.remove(cops.pop().g)}}
+function crime(){if(cool>0)return;cool=3;stars=Math.min(5,stars+1);v*=.6}
+function world(dt){cool-=dt;const p=car.position;
+ for(const o of traffic){if(o.g.position.distanceTo(p)>6)o.a=drive(o,o.a,8,dt);else if(Math.abs(v)>4)crime()}
+ for(const q of peds){if(q.down>0){if((q.down-=dt)<=0)q.g.rotation.x=0;continue}if(q.g.position.distanceTo(p)<1.8&&Math.abs(v)>2){q.down=8;q.g.rotation.x=-1.5;crime();continue}
+  if(wall(q.g.position,q.a,1.5))q.a+=Math.PI;q.g.position.x+=Math.sin(q.a)*dt;q.g.position.z+=Math.cos(q.a)*dt;ground(q.g.position);q.g.rotation.y=q.a}
+ police(dt);if(CP[cp]&&Math.hypot(CP[cp].position.x-p.x,CP[cp].position.z-p.z)<16){if(cp===1&&!t0)t0=performance.now();if(cp===0){lap=(performance.now()-t0)/1000;t0=performance.now()}cp=(cp+1)%CP.length;beacon()}
+ info.textContent=`${Math.round(Math.abs(v)*3.6)} km/s ${'★'.repeat(stars)} | Nöqtə ${cp||CP.length}/${CP.length}`+(t0?` | ${((performance.now()-t0)/1000).toFixed(0)} s`:'')+(lap?` | dövrə ${lap.toFixed(1)} s`:'');hum()}
+let A,snd=[];function hum(){if(!A)return;const k=Math.min(5,Math.abs(v)/9);snd.forEach((q,i)=>{if(!q)return;q.g.gain.value=Math.max(0,1-Math.abs(k-i))*.4;q.s.playbackRate.value=1+(k-i)*.15})}
+addEventListener('pointerdown',()=>{if(A)return A.resume();A=new(window.AudioContext||window.webkitAudioContext)();[0,1,2,3,4,5].forEach(async i=>{const s=A.createBufferSource(),g=A.createGain();s.buffer=await A.decodeAudioData(await(await fetch(`sounds/car-rpm-${i}.wav`)).arrayBuffer());s.loop=true;g.gain.value=0;s.connect(g).connect(A.destination);s.start();snd[i]={s,g}})});
+let last=performance.now();
+(function loop(now){requestAnimationFrame(loop);const dt=Math.min(.05,Math.max(0,(now-last)/1000));last=now;
+ if(ready){v+=(K.w?12:0)*dt-(K.s?20:0)*dt;v-=v*(K.w?.2:.6)*dt;v=Math.max(-7,Math.min(45,v));
+  h+=((K.a?1:0)-(K.d?1:0))*dt*(drift?2.9:1.8)*Math.max(-1,Math.min(1,v/8))/(1+Math.abs(v)/30);
+  m+=Math.atan2(Math.sin(h-m),Math.cos(h-m))*Math.min(1,dt*(drift&&Math.abs(v)>6?1.3:8));if(Math.abs(v)<3)m=h;const f=new T.Vector3(Math.sin(m),0,Math.cos(m)),dir=f.clone().multiplyScalar(Math.sign(v)||1),p=car.position;
+  up.copy(p).y+=.7;if(cast(up,dir,2.4+Math.abs(v)*dt,n=>Math.abs(n.y)<.5))v=-v*.2;else p.addScaledVector(f,v*dt);
+  up.copy(p).y+=2;const g=cast(up,down,8,n=>Math.abs(n.y)>=.5);if(g)p.y=g.y;car.rotation.y=h;
+  C.position.lerp(up.copy(p).addScaledVector(f,-8).setY(p.y+3.2),Math.min(1,dt*6));C.lookAt(p.x,p.y+1,p.z);world(dt)}
+ G.render(S,C)})(last);
+</script></html>
