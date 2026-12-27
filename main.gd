@@ -213,6 +213,8 @@ func build_ui():
 	map.game = self
 	ui.add_child(map)
 	button(ui, "XƏRİTƏ", Vector2(s.x - 220, 20), Vector2(200, 80)).pressed.connect(map.open)
+	button(ui, "QARAJ", Vector2(s.x - 220, 110), Vector2(200, 80)).pressed.connect(open_garage)
+	button(ui, "RAYONLAR", Vector2(s.x - 220, 200), Vector2(200, 80)).pressed.connect(open_districts)
 
 func _input(e):
 	if e is InputEventScreenTouch:
@@ -256,3 +258,71 @@ func _physics_process(dt):
 	var want := car.position + car.basis.z * 9.0 + Vector3(0, 4, 0)
 	cam.position = cam.position.lerp(want, min(1.0, 5.0 * dt))
 	cam.look_at(car.position + Vector3(0, 1.2, 0))
+
+
+var garage_layer: CanvasLayer
+var district_layer: CanvasLayer
+
+func open_garage():
+	if garage_layer: garage_layer.queue_free()
+	garage_layer = CanvasLayer.new()
+	add_child(garage_layer)
+	var panel := ColorRect.new()
+	panel.color = Color(0.04,0.06,0.09,0.94)
+	panel.position = Vector2(80,70)
+	panel.size = Vector2(900,560)
+	garage_layer.add_child(panel)
+	var title := Label.new()
+	title.text = "ACcar QARAJ — MAŞIN SEÇ"
+	title.position = Vector2(30,20)
+	title.add_theme_font_size_override("font_size",34)
+	panel.add_child(title)
+	var options = [
+		["Standart sedan","res://assets/car.glb","res://assets/wheel.glb"],
+		["Toyota Prado","res://assets/prado.glb","res://assets/prado_wheel.glb"],
+		["Mercedes AMG","res://assets/amg.glb","res://assets/amg_wheel.glb"],
+		["Ferrari 458","res://assets/ferrari_458.glb","res://assets/wheel.glb"]
+	]
+	for i in range(options.size()):
+		var b := button(panel,options[i][0],Vector2(35+(i%2)*420,100+(i/2)*125),Vector2(380,90))
+		var item=options[i]
+		b.pressed.connect(func():
+			build_car(item[1],item[2])
+			garage_layer.queue_free()
+			garage_layer=null)
+	var close := button(panel,"BAĞLA",Vector2(650,450),Vector2(200,70))
+	close.pressed.connect(func(): garage_layer.queue_free(); garage_layer=null)
+
+func open_districts():
+	if district_layer: district_layer.queue_free()
+	district_layer=CanvasLayer.new()
+	add_child(district_layer)
+	var panel:=ColorRect.new()
+	panel.color=Color(0.04,0.06,0.09,0.94)
+	panel.position=Vector2(100,80); panel.size=Vector2(850,520)
+	district_layer.add_child(panel)
+	var title:=Label.new()
+	title.text="BAKI — RAYON / ƏRAZİ SEÇİMİ"
+	title.position=Vector2(25,20); title.add_theme_font_size_override("font_size",32)
+	panel.add_child(title)
+	var districts=[
+		["Binəqədi",Vector2(-900,650)],
+		["Nərimanov",Vector2(900,-500)],
+		["Yasamal",Vector2(-350,-650)],
+		["Nəsimi",Vector2(300,-250)],
+		["Səbail",Vector2(1000,-1200)],
+		["Xətai",Vector2(1700,-900)],
+		["Nizami",Vector2(2000,200)],
+		["Suraxanı",Vector2(2600,900)],
+		["Sabunçu",Vector2(3000,1400)],
+		["Qaradağ",Vector2(-2500,-2000)]
+	]
+	for i in range(districts.size()):
+		var item=districts[i]
+		var b:=button(panel,item[0],Vector2(25+(i%3)*265,95+(i/3)*105),Vector2(235,75))
+		b.pressed.connect(func():
+			go_to(item[1])
+			district_layer.queue_free()
+			district_layer=null)
+	var close:=button(panel,"BAĞLA",Vector2(620,430),Vector2(180,70))
+	close.pressed.connect(func(): district_layer.queue_free(); district_layer=null)
